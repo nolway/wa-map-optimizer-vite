@@ -32,6 +32,11 @@
       "name": "script",
       "type": "string",
       "value": "./scripts/main.ts"
+    },
+    {
+      "name": "mapLink",
+      "type": "string",
+      "value": "https://example.com/map2-own-link"
     }
   ]
 }

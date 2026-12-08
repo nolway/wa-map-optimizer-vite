@@ -11,6 +11,7 @@ const maps = getMaps("failing-maps");
 const optimizeOptions: WaMapOptimizerOptions = {
     logs: LogLevel.VERBOSE,
     playUrl: "https://play.workadventu.re",
+    mapLink: false,
 };
 
 export default defineConfig({

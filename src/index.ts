@@ -6,10 +6,14 @@ import { optimize } from "wa-map-optimizer";
 import crypto from "crypto";
 import { ITiledMap } from "@workadventure/tiled-map-type-guard";
 import { OptimizeOptions } from "wa-map-optimizer/dist/guards/libGuards.js";
+import { getPublicRepositoryUrl } from "./repositoryUrl.js";
 export { OptimizeOptions, LogLevel } from "wa-map-optimizer/dist/guards/libGuards.js";
 
 export type WaMapOptimizerOptions = {
     playUrl?: string;
+    // Value of the "mapLink" property added to maps that do not define one.
+    // Defaults to the git "origin" repository URL, if publicly accessible. Set to false to disable.
+    mapLink?: string | false;
 } & OptimizeOptions;
 
 // Shared state used to accumulate optimization errors across every map plugin
@@ -200,6 +204,12 @@ export function getMapsOptimizers(maps: Map<string, ITiledMap>, options?: WaMapO
     const baseDistPath = options?.output?.path ?? "dist";
     const playUrl = options?.playUrl ?? process.env.PLAY_URL ?? "https://play.workadventu.re";
 
+    // Resolved lazily (only on build) and once for all maps, as it may call git and the network.
+    let mapLinkPromise: Promise<string | undefined> | undefined;
+    const getMapLink = () =>
+        (mapLinkPromise ??=
+            options?.mapLink === undefined ? getPublicRepositoryUrl() : Promise.resolve(options.mapLink || undefined));
+
     // Get the script path to alias mapping
     const { scriptPathToAlias } = getMapsScriptsWithAliases(maps);
 
@@ -252,7 +262,8 @@ export function getMapsOptimizers(maps: Map<string, ITiledMap>, options?: WaMapO
                 baseDistPath,
                 playUrl,
                 scriptPathToAlias,
-                report
+                report,
+                getMapLink
             )
         );
     }
@@ -269,7 +280,8 @@ function mapOptimizer(
     baseDistPath: string,
     playUrl: string,
     scriptPathToAlias: Map<string, string>,
-    report: OptimizationReport
+    report: OptimizationReport,
+    getMapLink: () => Promise<string | undefined>
 ): Plugin {
     let resolvedOutDir: string | undefined;
     let resolvedAssetsDir: string | undefined;
@@ -300,10 +312,6 @@ function mapOptimizer(
                 const mapExtension = path.parse(mapPath).ext;
                 const optimizedMapFilePath = `${distFolder}/${mapName}${mapExtension}`;
 
-                if (!map?.properties) {
-                    return;
-                }
-
                 if (!fs.existsSync(distFolder)) {
                     throw new Error(`Cannot find ${distFolder} build folder`);
                 }
@@ -323,11 +331,12 @@ function mapOptimizer(
                 }
                 const optimizedMap = optimizedMapResult.data;
 
-                if (!optimizedMap.properties) {
+                if (map.properties && !optimizedMap.properties) {
                     throw new Error("Undefined properties on map optimized! Something was wrong!");
                 }
+                const optimizedProperties = (optimizedMap.properties ??= []);
 
-                const imageProperty = map.properties.find((property) => property.name === "mapImage");
+                const imageProperty = map.properties?.find((property) => property.name === "mapImage");
 
                 if (imageProperty && typeof imageProperty.value === "string" && imageProperty.value !== "") {
                     const imagePath = path.resolve(path.dirname(mapPath), imageProperty.value);
@@ -336,12 +345,19 @@ function mapOptimizer(
                         const newMapImageName = `${mapName}${path.parse(imagePath).ext}`;
                         await fs.promises.copyFile(imagePath, `${distFolder}/${newMapImageName}`);
 
-                        for (const property of optimizedMap.properties) {
+                        for (const property of optimizedProperties) {
                             if (property.name === "mapImage") {
                                 property.value = newMapImageName;
                                 break;
                             }
                         }
+                    }
+                }
+
+                if (!optimizedProperties.some((property) => property.name === "mapLink")) {
+                    const mapLink = await getMapLink();
+                    if (mapLink) {
+                        optimizedProperties.push({ name: "mapLink", type: "string", value: mapLink });
                     }
                 }
 

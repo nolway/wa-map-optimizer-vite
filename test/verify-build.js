@@ -2,6 +2,7 @@
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
+import { remoteToHttps } from "../dist/repositoryUrl.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -151,9 +152,25 @@ if (!fs.existsSync(mapsDir)) {
         const tmjContent = JSON.parse(fs.readFileSync(tmjPath, "utf-8"));
         const relativePath = path.relative(mapsDir, tmjPath);
 
+        // Test 7a: mapLink is added when missing, and an existing one is kept
+        const expectedMapLink =
+            relativePath === path.join("map2", "map2.tmj")
+                ? "https://example.com/map2-own-link"
+                : "https://example.com/map-repo";
+        const mapLinks = (tmjContent.properties ?? []).filter((p) => p.name === "mapLink").map((p) => p.value);
+        if (mapLinks.length !== 1 || mapLinks[0] !== expectedMapLink) {
+            error(
+                `${relativePath} mapLink properties are ${JSON.stringify(mapLinks)}, expected ["${expectedMapLink}"]`
+            );
+        } else {
+            success(`${relativePath} has mapLink ${expectedMapLink}`);
+        }
+
         const scriptProp = tmjContent.properties?.find((p) => p.name === "script");
         if (!scriptProp) {
-            warn(`${relativePath} has no script property`);
+            if (relativePath !== "no-properties.tmj") {
+                warn(`${relativePath} has no script property`);
+            }
         } else if (!scriptProp.value.endsWith(".html")) {
             error(`${relativePath} script property does not point to HTML file: ${scriptProp.value}`);
         } else {
@@ -207,6 +224,25 @@ if (fs.existsSync(manifestPath)) {
             error(`No matching HTML file for ${jsBasename} (expected: ${expectedHtml})`);
         }
     });
+}
+
+// Test 9: git remotes are turned into repository web URLs, without credentials
+const remoteCases = [
+    ["git@github.com:owner/repo.git", "https://github.com/owner/repo"],
+    ["ssh://git@gitlab.example.com:2222/group/sub/repo.git", "https://gitlab.example.com/group/sub/repo"],
+    ["https://user:secret@github.com/owner/repo.git\n", "https://github.com/owner/repo"],
+    ["https://git.example.com:8443/owner/repo/", "https://git.example.com:8443/owner/repo"],
+    ["/home/me/repo.git", undefined],
+    ["file:///home/me/repo.git", undefined],
+    ["https://github.com/owner", undefined],
+];
+for (const [remote, expected] of remoteCases) {
+    const actual = remoteToHttps(remote);
+    if (actual === expected) {
+        success(`remoteToHttps(${JSON.stringify(remote)}) = ${actual}`);
+    } else {
+        error(`remoteToHttps(${JSON.stringify(remote)}) = ${actual}, expected ${expected}`);
+    }
 }
 
 // Summary

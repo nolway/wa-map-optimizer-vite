@@ -107,6 +107,22 @@ vite build
 
 3. If neither is set, it defaults to `https://play.workadventu.re`
 
+### mapLink
+
+WorkAdventure shows a "link to this map" button in the "About this room" menu when the map has a `mapLink` property.
+Maps that do not define one get a `mapLink` pointing to the repository of your project, so visitors can find the map source:
+
+- the URL is built from the `origin` git remote (`git@github.com:owner/repo.git` becomes `https://github.com/owner/repo`; credentials in the remote are never copied),
+- it is only added if that page is publicly accessible: the plugin requests it without logging in and needs an HTTP 200 answer. Private repositories (404 or redirect to a login page), network errors and clones of the `workadventure/map-starter-kit` template itself get no link,
+- a `mapLink` already set in a map is never changed.
+
+You can set the link yourself, or disable it:
+```ts
+const optimizeOptions: WaMapOptimizerOptions = {
+  mapLink: 'https://github.com/owner/repo', // or false to never add a mapLink
+};
+```
+
 ## How it works
 
 - getMaps walks the provided directory (skipping dist and node_modules), validates .tmj files, and returns a Map of path -> ITiledMap
@@ -114,6 +130,7 @@ vite build
 - getMapsOptimizers returns an array of Vite plugins; during writeBundle each plugin:
   - runs wa-map-optimizer to generate the optimized .tmj and tileset chunks
   - optionally copies the mapImage file next to the optimized map and updates the property
+  - adds a "mapLink" property if the map does not define one (see [mapLink](#maplink))
   - reads the Vite build manifest (dist/manifest.json) to locate the compiled entry for the declared script (falls back to scanning dist/assets)
   - generates an HTML wrapper file that includes the WorkAdventure iframe API and the compiled script
   - rewrites the map "script" property to point to the HTML wrapper file
