@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.0](https://github.com/nolway/wa-map-optimizer-vite/compare/v1.3.1...v1.4.0) (2026-12-08)
+
+
+### Features
+
+* add a mapLink property pointing to the public repository ([42ee8e0](https://github.com/nolway/wa-map-optimizer-vite/commit/42ee8e0b28660937afe5f405a0b6a49b70cc12a4))
+
 ## [1.3.1](https://github.com/nolway/wa-map-optimizer-vite/compare/v1.3.0...v1.3.1) (2026-07-15)
 
 
